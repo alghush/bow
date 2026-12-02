@@ -2,8 +2,8 @@
 //  BOW — reservas.js
 //  Modal de reservas compartido (index.html y bown.html).
 //  Requiere js/horarios.js cargado ANTES.
-//  Un solo modal, un solo número de WhatsApp. El mensaje dice
-//  si la reserva es de Bow o de Rooftop.
+//  Un solo modal. El mensaje dice si la reserva es de Bow o de
+//  Rooftop. Los grupos grandes se derivan al WhatsApp de eventos.
 // ============================================================
 (() => {
 
@@ -12,11 +12,15 @@
   // ==========================================================
 
   // Formato: 549 + código de área sin 0 + número sin 15
-  const WA_NUMBER = "5493415608330";
+  const WA_NUMBER  = "5493415608330";   // reservas
+  const WA_EVENTOS = "5493413442134";   // eventos (el de los botones "Consultá tu evento")
 
+  // limiteGrupo: cantidad de personas (adultos + niños) a partir de la cual
+  // la reserva pasa a ser un evento. null = sin límite.
+  // Con 15, se puede reservar hasta 14 personas.
   const DESTINOS = {
-    bow:     { nombre: "BOW Café & Bistró", titulo: "RESERVAR EN BOW",     conSector: true  },
-    rooftop: { nombre: "BOW Rooftop",       titulo: "RESERVAR EN ROOFTOP", conSector: false }
+    bow:     { nombre: "BOW Café & Bistró", titulo: "RESERVAR EN BOW",     conSector: true,  limiteGrupo: null },
+    rooftop: { nombre: "BOW Rooftop",       titulo: "RESERVAR EN ROOFTOP", conSector: false, limiteGrupo: 15 }
   };
 
   // Ids y selectores del HTML del modal. Si en tu HTML se llaman
@@ -32,6 +36,8 @@
     hora:         "#reserva-hora",
     adultos:      "#reserva-adultos",
     ninos:        "#reserva-ninos",
+    avisoMax:     "#aviso-max",                           // leyenda bajo Adultos/Niños
+    aviso:        "#reserva-paso-aviso .modal-aviso",     // texto del paso de confirmación
     sectorBloque: "#reserva-sector-bloque",
     sectorBtn:    ".sector-btn",
     error:        "#reserva-error",
@@ -91,6 +97,7 @@ if (logo) {
     mostrarError("");
     mostrarPaso("form");
     cargarFranjas();
+    actualizarAvisoGrupo();                          // Bow lo oculta, Rooftop lo evalúa
 
     $("overlay").classList.add("activo");
   }
@@ -186,9 +193,45 @@ if (logo) {
     return "";
   }
 
+  // ¿Este grupo es demasiado grande para reservar directo?
+  // Cuenta adultos + niños: los niños también ocupan lugar.
+  function esGrupo(d) {
+    const limite = DESTINOS[destino].limiteGrupo;
+    return limite !== null && (d.adultos + d.ninos) >= limite;
+  }
+
+  // Leyenda bajo Adultos/Niños: aparece solo si el grupo llega al límite.
+  // El texto sale de limiteGrupo, así el número vive en un solo lugar.
+  function actualizarAvisoGrupo() {
+    const el = $("avisoMax");
+    if (!el) return;
+
+    const limite = DESTINOS[destino].limiteGrupo;
+    if (limite !== null) {
+      el.textContent =
+        `El máximo para reservar es de ${limite - 1} personas. ` +
+        `Para grupos de ${limite} o más, la reserva se toma como evento ` +
+        `y te derivamos a nuestro equipo de eventos.`;
+    }
+    el.hidden = !esGrupo(leerDatos());     // en Bow (sin límite) queda siempre oculta
+  }
+
   // El mensaje va siempre en español, sea cual sea el idioma del sitio
   function armarMensaje(d) {
     const cfg = DESTINOS[destino];
+
+    // Grupo grande: llega al WhatsApp de eventos como consulta
+    if (esGrupo(d)) {
+      return [
+        `Hola! Quiero consultar por una reserva para un grupo en *${cfg.nombre}*.`,
+        `Nombre: ${d.nombre}`,
+        `Fecha: ${fechaLegible(d.fecha)}`,
+        `Horario: ${d.hora} (${d.franja})`,
+        `Personas: ${d.adultos + d.ninos} (${d.adultos} adultos, ${d.ninos} niños)`,
+        "Me gustaría coordinar los detalles."
+      ].join("\n");
+    }
+
     const lineas = [
       `Hola! Quiero reservar en *${cfg.nombre}*.`,
       `Nombre: ${d.nombre}`,
@@ -213,6 +256,16 @@ if (logo) {
     mostrarError("");
 
     const cfg = DESTINOS[destino];
+
+    // Texto de confirmación según el tamaño del grupo. Se reescribe cada vez
+    // que se llega acá, así no queda el de grupos si la persona vuelve y cambia.
+    const aviso = $("aviso");
+    if (aviso) {
+      aviso.textContent = esGrupo(d)
+        ? `Para grupos de ${cfg.limiteGrupo} personas o más armamos la propuesta con nuestro equipo de eventos. Te derivamos a su WhatsApp para coordinar los detalles.`
+        : "Tu horario está sujeto a confirmación según la disponibilidad. Te respondemos por WhatsApp para confirmarlo.";
+    }
+
     const filas = [
       ["Lugar", cfg.nombre],
       ["Nombre", d.nombre],
@@ -237,13 +290,15 @@ if (logo) {
   // Se llama directo desde un click del usuario, por eso el
   // navegador no lo bloquea como ventana emergente.
   function abrirWhatsApp() {
-    if (!/^\d{10,15}$/.test(WA_NUMBER)) {
-      console.error("[reservas.js] Falta configurar WA_NUMBER.");
+    const d = leerDatos();                                   // una sola lectura: número y mensaje coinciden
+    const numero = esGrupo(d) ? WA_EVENTOS : WA_NUMBER;
+
+    if (!/^\d{10,15}$/.test(numero)) {
+      console.error("[reservas.js] Falta configurar el número de WhatsApp.");
       return;
     }
-    const mensaje = armarMensaje(leerDatos());
     window.open(
-      `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(mensaje)}`,
+      `https://wa.me/${numero}?text=${encodeURIComponent(armarMensaje(d))}`,
       "_blank", "noopener"
     );
 
@@ -284,6 +339,11 @@ if (logo) {
     document.addEventListener("change", (e) => {
       if (e.target.matches(SEL.fecha))  cargarFranjas();
       if (e.target.matches(SEL.franja)) cargarHorarios();
+    });
+
+    // "input" (no "change") para que la leyenda reaccione mientras escribe
+    document.addEventListener("input", (e) => {
+      if (e.target.matches(SEL.adultos + ", " + SEL.ninos)) actualizarAvisoGrupo();
     });
 
     document.addEventListener("keydown", (e) => {

@@ -1006,6 +1006,14 @@ Object.assign(IDIOMAS.fr, {
     ev_nav_servicios: "Services"
 });
 
+//idioma form aviso 
+Object.assign(IDIOMAS.es, { rt_t_salon: "Reservas para 15 personas o más" });
+Object.assign(IDIOMAS.en, { rt_t_salon: "Bookings for 15 people or more" });
+Object.assign(IDIOMAS.pt, { rt_t_salon: "Reservas para 15 pessoas ou mais" });
+Object.assign(IDIOMAS.fr, { rt_t_salon: "Réservations à partir de 15 personnes" });
+
+
+
  //FOOTER
 
 Object.assign(IDIOMAS.es, { dias_dom_jue: "Dom a Jue", dias_vie_sab: "Vie y Sáb" });
